@@ -1,51 +1,54 @@
 # Automação e CI/CD
 
 ## Objetivo
-Descrever, em detalhes práticos e prontamente copiáveis, a **camada de automação CI/CD** para construir, testar, publicar e implantar aplicações na plataforma Coolify PaaS/SaaS. Inclui pipelines de build, segurança (scans/signing), replicação multi-região de imagens, triggers para o Coolify (deploys), estratégias de rollout (canary / blue-green), rollback automatizado e integração com IaC.
+Descrever, em detalhes práticos e prontamente copiáveis, a **camada de automação CI/CD** e orquestração para construir, testar, publicar e implantar aplicações na plataforma Coolify PaaS/SaaS. Inclui IaC, pipelines de build, segurança (scans/signing), replicação multi-região de imagens, triggers para o Coolify (deploys), estratégias de rollout (canary / blue-green), rollback automatizado, autoscaling, autosserviço e integração com observability.
 
 ---
 
 ## Princípios arquiteturais
-- **Imagens imutáveis**: builds via CI geram imagens com tags semânticas (sem `latest` em produção).  
+- **Imagens imutáveis**: builds via CI geram imagens com tags semânticas (evitar `latest` em produção).  
 - **Separation of concerns**: pipeline de build → pipeline de release → pipeline de infra.  
 - **Single source of truth**: versões e releases vinculadas a tags Git.  
 - **Promotion flow**: imagens promovidas entre registries/mirrors (dev → staging → prod).  
-- **Security in pipeline**: image scanning (Trivy), signing (cosign), SCA e secrets scanning.  
-- **Observability**: cada pipeline emite métricas e logs integrados a Prometheus/Grafana e alertas.  
+- **Security in pipeline**: image scanning (Trivy/GRYPE), signing (cosign), SCA e secrets scanning.  
+- **Observability**: pipelines emitem métricas e logs integrados a Prometheus/Grafana e alertas.  
+- **Automatize ao máximo**: provisionamento (Terraform), configuração (Ansible), deploys (CI → Coolify API), e recuperação.
 
 ---
 
 ## Componentes do fluxo CI/CD
 - **Repos**: GitHub / GitLab (mono-repo ou multi-repo).  
-- **CI runners**: GitHub Actions / GitLab CI / self-hosted runners (para builds privados).  
+- **Runners**: GitHub Actions / GitLab CI / self-hosted runners (para builds privados).  
 - **Registry**: registry central + mirrors regionais (docker-distribution, ECR, GCR).  
-- **Artifact store**: object storage (S3-compatible) para releases e backups.  
-- **Scanner & signer**: Trivy / Clair / GRYPE para scans; cosign para assinatura de imagens.  
+- **Artifact store**: object storage (S3-compatible) para releases, SBOM, e backups.  
+- **Scanner & signer**: Trivy / GRYPE / Clair; cosign para assinatura; SBOM (CycloneDX/SPDX).  
 - **Orquestrador de deploy**: Coolify API (control-plane) para disparar implantações nos nós regionais.  
-- **IaC pipelines**: Terraform + Atlantis/CI para provisionamento de infra.  
+- **IaC pipelines**: Terraform (+ Atlantis/CICD) para infra; Ansible para bootstrap/config.  
 - **Secret manager**: HashiCorp Vault / AWS Secrets Manager / GitHub Secrets.  
+- **Observability**: Prometheus, Grafana, Loki para monitorar pipelines e deploys.  
+- **Fila/Workers**: Redis / RabbitMQ para processamento assíncrono (builds longos, replicação).
 
 ---
 
 ## Convenções de versão e tags
 - Tags semânticas: `vMAJOR.MINOR.PATCH` (ex.: `v1.2.3`).  
 - Build metadata: `v1.2.3+build.20251014-abcdef`.  
-- Canal de promoção: `dev` (tag `:branch`), `staging` (tag `stg`), `prod` (tag `v*`).
+- Canais: `dev` (branch), `staging` (tag `stg`/branch), `prod` (tag `v*`).
 
 ---
 
 ## Modelo de pipelines (alto nível)
-1. **On push / PR**: run lint, tests, security scans (SAST/SCA).  
-2. **On merge to main / tag**: build multi-arch image, scan, sign, push to registry central.  
-3. **Promotion job**: replicate image to mirrors regionais (orchestrated by CI).  
-4. **Trigger deploy**: call Coolify API to create deploy job for specific region(s) / tenants.  
-5. **Post-deploy validation**: smoke tests, healthchecks, metrics check.  
-6. **Canary / rollout**: incrementally aumentar tráfego; monitorar; promover/rollback.  
+1. **On push / PR**: lint, unit tests, SAST/SCA (shift-left).  
+2. **On merge to main / tag**: build multi-arch, scan, sign, push para registry central.  
+3. **Promotion job**: replicar imagem para mirrors regionais (skopeo ou registry replication).  
+4. **Trigger deploy**: chamar Coolify API para criar job de deploy em região(s)/tenants.  
+5. **Post-deploy validation**: smoke tests, healthchecks, métricas SLI/SLO.  
+6. **Rollout**: canary / blue-green; monitorar; promover ou rollback automático.  
+7. **Housekeeping**: limpar artefatos antigos, retenção, backups.
 
 ---
 
-## Exemplo: GitHub Actions (workflow completo — produção)
-
+## Exemplo completo: GitHub Actions (build → replicate → deploy → promote)
 ```yaml
 name: CI/CD - Build & Deploy
 
@@ -132,7 +135,6 @@ jobs:
         env:
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
         run: |
-          # deploy to staging first
           curl -s -X POST "https://coolify.example.com/api/v1/deploy" \
             -H "Authorization: Bearer $COOLIFY_TOKEN" \
             -H "Content-Type: application/json" \
@@ -158,7 +160,7 @@ jobs:
 
 ---
 
-## Exemplo: GitLab CI (snippet de promoção e deploy)
+## Exemplo: GitLab CI (build + scan snippet)
 
 ```yaml
 stages:
@@ -192,10 +194,10 @@ scan:
 
 ## Replicação multi-região de imagens
 
-* **Skopeo** para copiar imagens entre registries sem puxar localmente.
+* **Skopeo**: copiar imagens entre registries sem puxar localmente.
 * **Registry mirroring**: configurar mirrors regionais que recebem imagens via CI.
-* **Push pattern**: push da imagem para registry central + CI job que espelha para mirrors regionais (skopeo copy).
-* **Cache / pull-through**: usar registry mirror com cache pull-through para reduzir tráfego.
+* **Push pattern**: push para registry central seguido por job que espelha para mirrors regionais.
+* **Pull-through cache**: usar registry mirror com pull-through para reduzir egress.
 
 Exemplo `skopeo`:
 
@@ -208,17 +210,18 @@ skopeo copy docker://myregistry.example.com/myorg/app:sha-abcdef \
 
 ## Segurança no pipeline
 
-* **Secrets**: não hardcodear secrets; usar GitHub Secrets, Vault ou AWS Secrets Manager.
-* **Scanning**: Trivy/GRYPE no build; Snyk (opcional) para SCA.
-* **Image signing**: cosign para garantir provenance; validar assinatura antes do deploy.
-* **SBOM**: gerar SBOM (CycloneDX/ SPDX) no build e armazenar com o release.
-* **Least privilege**: runners com credenciais limitadas; credenciais rotativas.
+* **Secrets**: usar secret managers; não hardcodear secrets; runners com escopos mínimos.
+* **Scanning**: Trivy/GRYPE no build; Snyk para SCA.
+* **Image signing**: cosign para garantir provenance; verificar assinatura antes do deploy.
+* **SBOM**: gerar SBOM (CycloneDX / SPDX) por build e salvar com release.
+* **Least privilege**: tokens rotativos, OIDC para runners, políticas RBAC no registry.
+* **Gate**: bloquear promoção se CVE crítico detectado.
 
 ---
 
 ## Triggers para Coolify (deploys programáticos)
 
-* **Deploy API payload (exemplo)**:
+Deploy API payload exemplo:
 
 ```json
 {
@@ -233,7 +236,7 @@ skopeo copy docker://myregistry.example.com/myorg/app:sha-abcdef \
 }
 ```
 
-* **Webhook responses**: Coolify deve retornar job id e endpoint para status; o pipeline deve poll/subscribe ao status e executar validações ou rollback.
+* Pipeline deve poll/subscribe ao status retornado (job id) e executar validações/rollback conforme resultado.
 
 ---
 
@@ -241,7 +244,7 @@ skopeo copy docker://myregistry.example.com/myorg/app:sha-abcdef \
 
 ### Canary
 
-1. Deploy canary em 5% dos réplicas (ou 1 pod/container).
+1. Deploy canary em 5% dos réplicas (ou 1 container).
 2. Rodar smoke tests / métricas (error rate, latency).
 3. Se OK → aumentar gradualmente (25% → 50% → 100%).
 4. Se NOK → rollback automático para imagem anterior.
@@ -249,14 +252,13 @@ skopeo copy docker://myregistry.example.com/myorg/app:sha-abcdef \
 ### Blue-Green
 
 1. Criar nova stack (verde) ao lado da atual (azul).
-2. Executar validações na verde.
-3. Trocar tráfego no LB (swap) para verde quando validar.
+2. Validar verde.
+3. Trocar tráfego no LB para verde.
 4. Se NOK → rollback swap para azul.
 
 ### Rollback automático (pseudo)
 
 ```bash
-# recebido status "failed" do Coolify
 curl -X POST "https://coolify.example.com/api/v1/rollback" \
   -H "Authorization: Bearer $TOKEN" \
   -d '{"project":"tenant-app","to_image":"myregistry/...:sha-prev"}'
@@ -267,53 +269,104 @@ curl -X POST "https://coolify.example.com/api/v1/rollback" \
 ## Testes automatizados na pipeline
 
 * **Unit + Integration** (pré-build).
-* **Image smoke tests**: container run + healthcheck.
-* **Contract tests / e2e**: testes de ponta a ponta em staging.
-* **Chaos / resilience tests**: desligar réplica e validar rollbacks.
-* **Performance baseline**: comparadores de SLIs para detectar regressões.
+* **Image smoke tests**: `docker run` + healthcheck.
+* **Contract / e2e**: testes em staging antes de promoção.
+* **Chaos / resilience**: simular falhas e validar rollback.
+* **Performance baseline**: usar SLI comparators para detectar regressões.
 
 ---
 
-## Integração com IaC
+## Integração com IaC e Orquestração
 
-* **Separate pipeline** para infra (Terraform): `plan` → PR review → `apply` executado por runner com credenciais controladas (ou Atlantis).
-* Criar outputs Terraform com IPs de LBs, registries e endpoints que pipelines CI consomem como variáveis.
-* Exemplo: job de CI que atualiza DNS quando nova região é provisionada (ler outputs do Terraform).
+* **Terraform** para infra: VMs, redes, LBs, DNS.
+* **Ansible** para bootstrap: instalar Docker, agentes do Coolify, exporters.
+* **GitOps** (ArgoCD/Flux) para workloads declarativos (se migrar para K8s).
+* **Outputs Terraform** consumidos pelas pipelines (IPs, endpoints, tokens temporários).
+
+Exemplo Terraform (snippet):
+
+```hcl
+resource "aws_instance" "coolify_node" {
+  ami           = "ami-12345"
+  instance_type = "t3.xlarge"
+  tags = {
+    Role = "CoolifyNode"
+    Region = "us-east"
+  }
+}
+```
+
+Exemplo Ansible (bootstrap):
+
+```yaml
+- hosts: coolify_nodes
+  become: yes
+  tasks:
+    - name: Install docker
+      apt: { name: docker.io, state: present }
+    - name: Start Coolify agent
+      shell: docker run -d --name coolify-agent coollabsio/coolify:latest
+```
+
+---
+
+## Automação, Autoscaling e Operações
+
+### Autoescalonamento horizontal (nós)
+
+* Monitorar CPU/RAM via Prometheus.
+* Política: quando média sobre 80% → criar novo node via IaC (Terraform) + Ansible bootstrap.
+* Novo node registra-se no Coolify master (Multiple Servers) automaticamente.
+
+Pseudo-script:
+
+```bash
+if [ $(curl -s 'http://prometheus/api/v1/query?query=avg(node_cpu_seconds_total)' | jq '.data.result[0].value[1]' ) -gt 80 ]; then
+  terraform apply -auto-approve
+fi
+```
+
+### Autoescalonamento vertical (tenants)
+
+* Ajustar limites Docker via `docker update` ou via Coolify API (se suportado).
+* Aplicar throttling/graceful degradation antes de suspensão.
+
+### Workers e filas
+
+* Filas (Redis/RabbitMQ) para builds e replicação.
+* Autoescalar workers baseado em `queue_length`.
+
+---
+
+## Rotina de manutenção e automações operacionais
+
+* Backups diários (DB dumps + snapshots volumes) com verificação de integridade.
+* Limpeza automática de images antigas e volumes órfãos.
+* Renovação automática de certificados (Traefik ACME / Certbot).
+* Atualizações controladas do core (canary update do control-plane + rollback).
 
 ---
 
 ## Observability e feedback do pipeline
 
-* Emitir métricas (build duration, failure rate) para Prometheus.
-* Logs centralizados (ELK/Vector) por job.
-* Integrar alertas (Slack/email) para failures críticos (scans com vulnerabilidades críticas, deploy fail).
+* Emitir métricas de pipeline (build duration, failure rate) para Prometheus.
+* Centralizar logs de pipeline (Vector / ELK / Loki).
+* Alertas para falhas críticas (scans críticos, deploy fail).
+* Dashboards em Grafana com drilldown por pipeline/tenant.
 
 ---
 
 ## Policies e governance
 
-* **Branch protection**: require review, pass CI, SCA.
-* **Signed commits / tags**: exigir tags GPG para releases (opcional).
-* **RBAC no registry**: controlar push/pull por teams.
-* **Retention policies**: artifacts e images antigos expirados automaticamente (ex.: 90 dias para dev, 365 para prod).
+* **Branch protection**: exigir revisão, CI verde e scans.
+* **Signed commits/tags**: exigir assinatura para releases.
+* **RBAC no registry**: controlar push/pull por equipes.
+* **Retention**: políticas de expiração para artifacts (ex.: 90 dias dev, 365 prod).
+* **Policy-as-code**: Checkov / terraform-compliance para IaC gates.
 
 ---
 
-## Checklist operacional (CI/CD)
-
-* [ ] Pipelines de build rodando em PRs e tags.
-* [ ] Scans (Trivy/GRYPE) falham build em caso de CVE crítico.
-* [ ] Images assinadas e verificação antes do deploy.
-* [ ] Replicação para mirrors regionais automatizada e testada.
-* [ ] Deploy triggers via Coolify API com polling/webhooks.
-* [ ] Rollback automático testado (canary + blue/green).
-* [ ] IaC pipelines integrados e outputs consumíveis.
-* [ ] Observability (pipeline metrics) integrado a dashboards.
-* [ ] Política de retenção e limpeza de artifacts implementada.
-
----
-
-## Scripts e helpers úteis (exemplos)
+## Scripts e helpers úteis
 
 `wait_for_health.sh`
 
@@ -343,10 +396,41 @@ skopeo copy --dest-tls-verify=true docker://$SRC docker://$DST
 
 ---
 
+## Checklist operacional (CI/CD + Escala)
+
+* [ ] Pipelines de build rodando em PRs e tags.
+* [ ] Scans (Trivy/GRYPE) falham build em caso de CVE crítico.
+* [ ] Images assinadas e verificação antes do deploy.
+* [ ] Replicação para mirrors regionais automatizada e testada.
+* [ ] Deploy triggers via Coolify API com polling/webhooks.
+* [ ] Rollback automático testado (canary + blue/green).
+* [ ] IaC pipelines integrados e outputs consumíveis.
+* [ ] Observability (pipeline metrics) integrado a dashboards.
+* [ ] Política de retenção e limpeza de artifacts implementada.
+* [ ] Autoescalonamento de nós e workers testado.
+* [ ] Playbooks de incident response e rollback documentados.
+
+---
+
+## Mecanismo de self-service (tenant-facing)
+
+* Portal que consome a API do Coolify para: criar projetos, domínios, templates e disparar deploys.
+* Webhooks pós-deploy para notificações (Slack/Email).
+* Templates de app (Node/Python/Go) com CI padrão.
+* Painel de métricas por tenant (Grafana com RBAC).
+
+---
+
 ## Recomendações finais
 
-* Automatize o máximo: builds, scans, sign, replicate, deploy, rollback.
-* Comece com um fluxo simples (build → push → deploy staging → manual promote) e evolua para promoção automática com canary.
-* Integre segurança cedo (shift-left): SCA, SAST, SBOM, image scanning e signing.
-* Use artefatos e logs como fonte de verdade para auditoria (retention policy).
-* Documente playbooks de incident response (o pipeline deve poder reverter sem intervenção manual em < 5 min).
+* Comece simples: build → push → deploy staging → promoção manual. Evolua para canary automatizado.
+* Shift-left: integrar segurança e SBOM desde PRs.
+* Automatize infra e bootstrap: criar nova região deve ser `terraform apply` + `ansible-playbook`.
+* Documente runbooks e teste restores/rollbacks regularmente.
+* Controle custos e retenção: políticas automáticas para artifacts e mirrors.
+
+---
+
+## Conclusão
+
+Com a consolidação das práticas de IaC, pipelines seguros, replicação multi-região, e automações de escala e recuperação, a camada de Automação e CI/CD evolui o Coolify fork para operar como um PaaS empresarial: seguro, auditável, escalável e pronto para operação comercial com SLAs.

@@ -1,38 +1,43 @@
-# Patchwork Ninja (versão realista 2025 expandida)
+# **Wiki – Home: Visão Geral**
 
-### Prezado(s), não tenhas dúvida assim como também não tenho.  
-Rogo que considerem o conteúdo que vos apresento; mesmo que não vos seja de imediato interessante ou cativante, asseguro que, não obstante, vos proporciona valioso e enriquecedor conhecimento!
+## Objetivo
 
----
+Transformar o Coolify em uma **plataforma global, automatizada e escalável (PaaS/SaaS)**, self-hosted, destinada a **uso comercial**.
+A solução deverá suportar múltiplos tenants (até 100 por região), garantindo **isolamento total de recursos, rede e ambiente**, mesmo em uma única máquina Linux.
 
-## Introdução
+## Funcionalidades Principais
 
-A presente arquitetura — denominada **Patchwork Ninja** — é um modelo de **evasão avançada** que busca equilibrar o espírito **visionário/futurista** com a viabilidade **realista de 2025**.  
+1. **Multi-tenancy seguro**: Cada cliente terá seu próprio ambiente isolado (aplicações, bancos de dados, rede).
+2. **Implantação automatizada**: Build e deploy de aplicações totalmente automatizados com CI/CD.
+3. **Escalabilidade regional/global**: Suporte a múltiplas regiões, com balanceamento global de tráfego.
+4. **Monitoramento e métricas por tenant**: Cada cliente tem logs, dashboards e métricas independentes.
+5. **Gestão de recursos**: Limites de CPU, memória e armazenamento aplicados por tenant.
+6. **Segurança reforçada**: TLS/SSL obrigatório, isolamento de rede e práticas de firewall.
+7. **Preparado para billing**: Permite integração com sistemas de cobrança internos ou externos.
 
-Ela não deve ser entendida como um guia de implementação “passo a passo”, mas como um **mapa conceitual e técnico**, mostrando como técnicas de anonimato, criptografia, distribuição e OpSec podem ser combinadas em um tecido resiliente — como um **patchwork ninja**, feito de múltiplas camadas sobrepostas, adaptativas e evasivas.  
+## Estrutura da Plataforma
 
-### Dois níveis sempre em contraste:
+```
+Usuário final
+    │
+    ▼
+Balanceador Global (DNS ou Global Accelerator)
+    │
+    ▼
+Cluster Regional Coolify
+    ├─ Nó Mestre
+    ├─ Nós Secundários (replicação)
+    │
+    └─ Containers por Tenant (isolados)
+          ├─ Rede própria
+          ├─ Recursos limitados
+          └─ Ambientes Dev/Prod separados
+```
 
-1. **Versão futurista/visionária** → descreve as ideias de ponta, por vezes especulativas ou ainda não maduras, mas que inspiram a direção da arquitetura (mesh efêmeras urbanas, cripto totalmente pós-quântica, cooperação negativa global entre jurisdições, etc.).  
-2. **Versão realista 2025 (factível)** → apresenta como podemos, **hoje**, alcançar algo próximo em espírito, sem cair na inviabilidade técnica, econômica ou jurídica.  
+## Benefícios Esperados
 
-### Novidades trazidas pelo documento “Lacunas e novas estratégias no modelo avançado”:
-
-- **Evasão por design** → não basta adicionar técnicas de evasão como patches; o modelo deve ser concebido, desde sua base, para ser evasivo (rede, dados, hospedagem, jurídico).  
-- **Sobreposição adaptativa de overlays** → em vez de redundância estática, a rede deve escolher rotas e protocolos dinamicamente, comutando para maximizar sigilo e resiliência.  
-- **Contra-fingerprinting avançado** → incluir não apenas pluggable transports, mas também *cover traffic*, técnicas de padronização de pacotes, divisão temporal e até abordagens de machine learning para gerar tráfego camuflado.  
-- **Fragmentação financeira e temporal on-chain** → nas camadas de uso de criptomoedas, transações devem ser automaticamente divididas em múltiplas carteiras, tempos e valores, dificultando análise forense.  
-- **Defesa contra análise de tráfego global (SIGINT)** → assumir que adversários possuem capacidade de correlação global e desenvolver contramedidas explícitas (introdução de latência artificial, randomização de fluxos, métricas temporais aleatórias).  
-
-### Estrutura do documento
-
-Cada seção do presente README apresenta:
-
-- **Visão futurista/visionária** (a inspiração)  
-- **Versão realista 2025** (o que é aplicável hoje)  
-- **Limitações / Trade-offs** (custos, riscos, fragilidades)  
-- **Explicações extensas** (tecnologia, implicações operacionais, viabilidade)  
-
-No final, consolidamos tudo em **tabelas comparativas**, para oferecer uma visão clara das diferenças e compromissos.  
-
----
+* Alta disponibilidade com failover regional.
+* Controle total de recursos e ambiente por tenant.
+* Escalabilidade sem interrupções e gerenciamento centralizado.
+* Segurança reforçada para aplicações e dados de clientes.
+* Base pronta para integração futura com Kubernetes, caso a demanda aumente.

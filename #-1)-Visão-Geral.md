@@ -8,7 +8,7 @@ Este é o *ponto de partida*: define escopo, objetivos mensuráveis, premissas, 
 ---
 
 ## Sumário rápido (links para a série)
-1. [Visão Geral](%23-1)-Vis%C3%A3o-Geral) (esta página)  
+1. [Visão Geral](%23-1%29-Vis%C3%A3o-Geral) (esta página)  
 2. [Arquitetura Global](Arquitetura%20Global.md)  
 3. [Provisionamento Regional](Provisionamento%20Regional.md)  
 4. [Multi-Tenancy e Isolamento](Multi-Tenancy%20e%20Isolamento.md)  

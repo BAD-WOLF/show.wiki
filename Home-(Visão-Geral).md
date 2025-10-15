@@ -8,16 +8,16 @@ Este é o *ponto de partida*: define escopo, objetivos mensuráveis, premissas, 
 ---
 
 ## Sumário rápido (links para a série)
-- [Home (Visão Geral)](Home-(Visão-Geral).md)
-- [1) Arquitetura Global](1%29-Arquitetura-Global.md)
-- [2) Provisionamento Regional](2%29-Provisionamento-Regional.md)
-- [3) Multi Tenancy e Isolamento](3%29-Multi‐Tenancy-e-Isolamento.md)
-- [4) Gerenciamento de Recursos](4%29-Gerenciamento-de-Recursos.md)
-- [5) Automação e CI/CD](5%29-Automação-e-CI-CD.md)
-- [6) Monitoramento e Alta Disponibilidade](6%29-Monitoramento-e-Alta-Disponibilidade.md)
-- [7) Segurança e Boas Práticas](7%29-Segurança-e-Boas-Práticas.md)
-- [8) Observability, Monitoring, Billing, Métricas e Dashboards](8%29-Observability,-Monitoring,-Billing,-Métricas-e-Dashboards.md)
-- [9) Limitações do Coolify & Contornos](9%29-Limitações-do-Coolify-&-Contornos.md)
+- [Home (Visão Geral)](Home-(Visão-Geral))
+- [1) Arquitetura Global](1%29-Arquitetura-Global)
+- [2) Provisionamento Regional](2%29-Provisionamento-Regional)
+- [3) Multi Tenancy e Isolamento](3%29-Multi‐Tenancy-e-Isolamento)
+- [4) Gerenciamento de Recursos](4%29-Gerenciamento-de-Recursos)
+- [5) Automação e CI/CD](5%29-Automação-e-CI-CD)
+- [6) Monitoramento e Alta Disponibilidade](6%29-Monitoramento-e-Alta-Disponibilidade)
+- [7) Segurança e Boas Práticas](7%29-Segurança-e-Boas-Práticas)
+- [8) Observability, Monitoring, Billing, Métricas e Dashboards](8%29-Observability,-Monitoring,-Billing,-Métricas-e-Dashboards)
+- [9) Limitações do Coolify & Contornos](9%29-Limitações-do-Coolify-&-Contornos)
 
 ---
 
